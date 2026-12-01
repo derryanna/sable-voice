@@ -59,12 +59,16 @@ function init() {
     return !!mesEl(id);
   }
 
+  // The tavern's own notes (help, welcome, comments) are not read; a reply hidden from the prompt (ghost) or narrator text still is.
+  const systemNote = message => !!message?.is_system && !!message.extra?.type && message.extra.type !== 'narrator';
+
   function load(mesId) {
+    const message = ctx().chat?.[mesId];
+    if (systemNote(message)) return null;
     const element = mesEl(mesId);
     const body = element?.querySelector('.mes_text');
     if (!body) return null;
     const { doc, chunks } = readMessage(body, store.get());
-    const message = ctx().chat?.[mesId];
     log('message', mesId, 'phrases', chunks.length);
     return {
       mesId: Number(mesId),
@@ -179,10 +183,13 @@ function init() {
     lastSpot = spot;
   }
 
-  // The ▶ on every message.
+  // The ▶ on rendered chat messages.
   function injectButtons() {
-    for (const bar of document.querySelectorAll('#message_template .mes_buttons, #chat .mes .mes_buttons')) {
-      if (bar.querySelector(':scope > .sv-mes-btn')) continue;
+    const chat = ctx().chat;
+    for (const bar of document.querySelectorAll('#chat .mes .mes_buttons')) {
+      const existing = bar.querySelector(':scope > .sv-mes-btn');
+      if (systemNote(chat?.[bar.closest('.mes').getAttribute('mesid')])) { existing?.remove(); continue; }
+      if (existing) continue;
       const button = document.createElement('div');
       button.className = 'mes_button sv-mes-btn fa-solid fa-circle-play interactable';
       button.title = tr('act.mes');
@@ -444,6 +451,8 @@ function init() {
     const id = Number(mesId);
     let tries = 0;
     const attempt = () => {
+      const { enabled, shown, autoplay } = store.get();
+      if (!enabled || !shown || !autoplay) return;
       if (id !== (ctx().chat?.length ?? 0) - 1 || !readable(id)) return;
       // Other extensions still write into a reply while the tavern is busy with it.
       if (document.body.dataset.generating && tries++ < 50) { autoTimer = window.setTimeout(attempt, 200); return; }

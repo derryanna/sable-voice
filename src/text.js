@@ -40,7 +40,11 @@ export function readDom(root, options = {}) {
     doc.text += '\n';
     doc.kinds.push(KIND.SKIP);
   };
-  const skipped = el => NEVER_TAGS.has(el.tagName) || tags.has(el.tagName) || el.hidden === true
+  const view = root.ownerDocument.defaultView;
+  const styleOf = el => view?.getComputedStyle(el);
+  const hidesChildren = (el, style) => el.hidden === true || style?.display === 'none' || style?.contentVisibility === 'hidden';
+  const hidesText = style => style?.visibility === 'hidden' || style?.visibility === 'collapse';
+  const skipped = el => NEVER_TAGS.has(el.tagName) || tags.has(el.tagName)
     || (options.code !== false && (el.tagName === 'CODE' || el.tagName === 'PRE'))
     || selectors.some(selector => { try { return el.matches(selector); } catch { return false; } });
   const addText = (node, blockEl, kind) => {
@@ -56,23 +60,31 @@ export function readDom(root, options = {}) {
       doc.kinds.push(open ? kind : KIND.SKIP);
     }
   };
-  const walk = (parent, blockEl, kind) => {
+  const walk = (parent, blockEl, kind, style) => {
+    const visible = !hidesText(style);
     for (const child of parent.childNodes) {
-      if (child.nodeType === 3) { addText(child, blockEl, kind); continue; }
+      if (child.nodeType === 3) { if (visible) addText(child, blockEl, kind); continue; }
       if (child.nodeType !== 1) continue;
       const tag = child.tagName;
-      if (tag === 'BR') { boundary(); continue; }
-      if (tag === 'HR') { boundary(); doc.rules.push(doc.text.length); continue; }
       // A hidden speaker mark (made from [v:Name] by the player): the lines after it in this block are theirs.
       if (child.hasAttribute('data-sv-who')) { doc.speakers.push({ at: doc.text.length, name: String(child.getAttribute('data-sv-who')).trim() }); continue; }
+      const childStyle = styleOf(child);
       const block = BLOCK_TAGS.has(tag);
+      if (hidesChildren(child, childStyle)) { if (block || tags.has(tag)) boundary(); continue; }
+      if (tag === 'BR') { if (!hidesText(childStyle)) boundary(); continue; }
+      if (tag === 'HR') { if (!hidesText(childStyle)) { boundary(); doc.rules.push(doc.text.length); } continue; }
       if (skipped(child)) { if (block || tags.has(tag)) boundary(); continue; }
-      if (block) { boundary(); walk(child, child, kind); boundary(); continue; }
+      if (block) { boundary(); walk(child, child, kind, childStyle); boundary(); continue; }
       const inner = tag === 'Q' ? KIND.SPEECH : (tag === 'EM' || tag === 'I') && kind !== KIND.SPEECH ? italic : kind;
-      walk(child, blockEl, inner);
+      walk(child, blockEl, inner, childStyle);
     }
   };
-  walk(root, root, KIND.NARRATION);
+  const rootStyle = styleOf(root);
+  if (hidesChildren(root, rootStyle)) return doc;
+  for (let parent = root.parentElement; parent; parent = parent.parentElement) {
+    if (hidesChildren(parent, styleOf(parent))) return doc;
+  }
+  walk(root, root, KIND.NARRATION, rootStyle);
   boundary();
   return doc;
 }

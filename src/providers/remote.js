@@ -61,18 +61,11 @@ function fromBase64(data) {
   return bytes;
 }
 
-/** The service's own words about a failed request, short enough for one line in the player. */
-function reason(status, body) {
-  let message = '';
-  try { const data = JSON.parse(body); message = data?.error?.message ?? data?.detail?.message ?? data?.message ?? (typeof data?.detail === 'string' ? data.detail : ''); } catch { message = body; }
-  return `${status}${message ? `: ${String(message).replace(/\s+/g, ' ').slice(0, 140)}` : ''}`;
-}
-
-function failure(status, body) {
+function failure(status) {
   if (status === 401 || status === 403) return new Error('key');
   if (status === 402) return new Error('credits');
   if (status === 429) return new Error('busy');
-  return new Error(reason(status, body));
+  return new Error(`HTTP ${status}`);
 }
 
 /**
@@ -90,7 +83,7 @@ export function createRemote({ fetch, sources, onSynth }) {
     try { response = await fetch(url, init); } catch { throw new Error('net'); }
     return response;
   }
-  const checked = async response => { if (!response.ok) throw failure(response.status, await response.text().catch(() => '')); return response; };
+  const checked = async response => { if (!response.ok) throw failure(response.status); return response; };
   const json = (headers, body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
   const trimUrl = url => String(url ?? '').trim().replace(/\/+$/, '');
 
@@ -111,7 +104,7 @@ export function createRemote({ fetch, sources, onSynth }) {
     if (response.status === 400 && format === 'mp3') {
       const body = await response.text().catch(() => '');
       // Some models only answer with raw sound and say so.
-      if (!/pcm/i.test(body)) throw failure(400, body);
+      if (!/pcm/i.test(body)) throw failure(400);
       pcmOnly.add(tag);
       format = 'pcm';
       response = await send(format);
@@ -166,7 +159,7 @@ export function createRemote({ fetch, sources, onSynth }) {
       if (!isGeminiVoice(voice.model) || speechOnly.has(base)) return speech(base, key, voice, text);
       // Some addresses serve Gemini voice models only through /audio/speech: the Gemini path is not there (404).
       return gemini(base, key, voice, text).catch(error => {
-        if (!/^404\b/.test(error?.message ?? '')) throw error;
+        if (error?.message !== 'HTTP 404') throw error;
         speechOnly.add(base);
         return speech(base, key, voice, text);
       });

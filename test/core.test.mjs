@@ -75,6 +75,19 @@ test('text: trackers, checklists, code, pictures and hidden parts are never read
   assert.equal(spoken, 'Дождь стучал по стеклу. | хвост | See | now. | Done.');
 });
 
+test('text: CSS can hide text inside a message or the whole message', () => {
+  const document = dom(`<style>.off { display: none; } .invisible { visibility: hidden; }</style>
+    <p>One <span class="off"><span>skip</span></span>two <span class="invisible">skip <span style="visibility: visible">three</span></span><span style="content-visibility: hidden">skip</span>.</p>`);
+  const root = document.querySelector('.mes_text');
+  const chunks = () => readMessage(root, normalize()).chunks.map(chunk => chunk.text);
+  assert.deepEqual(chunks(), ['One two three.']);
+  root.className += ' off';
+  assert.deepEqual(chunks(), []);
+  root.classList.remove('off');
+  document.body.classList.add('off');
+  assert.deepEqual(chunks(), []);
+});
+
 test('text: a tracker footer after the last rule is skipped, prose after a rule is kept', () => {
   const footer = read('<p>Текст сцены.</p><hr><p>📅 12 ноября<br>📍 Кухня<br>[Настроение: спокойное]</p>').chunks;
   assert.deepEqual(footer.map(chunk => chunk.text), ['Текст сцены.']);
