@@ -230,8 +230,9 @@ export function createRemote({ fetch, sources, onSynth }) {
       if (!base) return { models: [] };
       const response = await checked(await call(`${base}/models`, { method: 'GET', headers: key ? { Authorization: `Bearer ${key}` } : {} }));
       const data = await response.json();
-      const kinds = model => [].concat(model?.supported_endpoint_types ?? []).join(' ');
-      const ids = (data?.data ?? []).filter(model => model?.id && (/tts/i.test(model.id) || /text.to.speech|tts/i.test(kinds(model)))).map(model => String(model.id)).sort((a, b) => a.localeCompare(b));
+      // A voice model is known by its name or by what the address says it serves (speech endpoint).
+      const kinds = model => [].concat(model?.supported_endpoint_types ?? [], model?.endpoints ?? []).join(' ');
+      const ids = (data?.data ?? []).filter(model => model?.id && (/tts/i.test(model.id) || /text.to.speech|tts|audio\/speech/i.test(kinds(model)))).map(model => String(model.id)).sort((a, b) => a.localeCompare(b));
       const voices = id => (isGeminiVoice(id) ? GOOGLE_VOICES : isOpenAiVoice(id) ? OPENAI_VOICES : null)?.map(name => ({ id: name, name })) ?? null;
       return { models: ids.map(id => ({ id, name: id, voices: voices(id) })) };
     }

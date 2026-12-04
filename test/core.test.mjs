@@ -310,7 +310,7 @@ test('remote: OpenRouter speech, the pcm retry, the cache and plain error words'
       if (body.model === 'broke') return answer(402, '{}');
       return answer(200, new Uint8Array([9, 9, 9]), 'audio/mpeg');
     }
-    if (url.endsWith('/v1/models')) return answer(200, JSON.stringify({ data: [{ id: 'chat-big' }, { id: 'gemini-3.8-flash-tts' }, { id: 'gpt-4o-mini-tts' }, { id: 'eleven_v3', supported_endpoint_types: ['Text to speech'] }] }));
+    if (url.endsWith('/v1/models')) return answer(200, JSON.stringify({ data: [{ id: 'chat-big' }, { id: 'gemini-3.8-flash-tts' }, { id: 'gpt-4o-mini-tts' }, { id: 'eleven_v3', supported_endpoint_types: ['Text to speech'] }, { id: 'lab/eleven-flash', endpoints: ['v1/audio/speech'] }, { id: 'chat-small', endpoints: ['v1/chat/completions'] }] }));
     if (url.endsWith(':generateContent') && url.includes('plain.example')) return answer(404, '404 page not found');
     if (url.endsWith(':generateContent')) return answer(200, JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: 'UklGRgAAAABXQVZFZm10IA==' } }] } }] }));
     if (url.includes('/v1/text-to-speech/')) return answer(200, new Uint8Array([7, 7]), 'audio/mpeg');
@@ -369,7 +369,7 @@ test('remote: OpenRouter speech, the pcm retry, the cache and plain error words'
   assert.equal('instructions' in calls.at(-1).body, false, 'only the voice name goes out');
   assert.equal(normalizeVoice({ source: 'openai', style: 'x' }).describe, true, 'a voice saved before the switch still sends it');
   const own = await remote.catalog('openai2');
-  assert.deepEqual(own.models.map(item => item.id), ['eleven_v3', 'gemini-3.8-flash-tts', 'gpt-4o-mini-tts'], 'only voice models are listed');
+  assert.deepEqual(own.models.map(item => item.id), ['eleven_v3', 'gemini-3.8-flash-tts', 'gpt-4o-mini-tts', 'lab/eleven-flash'], 'only voice models are listed, also those known by their speech endpoint');
   assert.equal(own.models[1].voices.length, 30);
   assert.equal(own.models[2].voices[0].id, 'alloy');
   assert.equal(own.models[0].voices, null);
